@@ -1,6 +1,6 @@
 # KamaLumina: Hospital Bed Availability
 
-**Developer:** Jules Vincent Oco (BSIT-3A) · **Users:** Nurse station, Admitting clerk
+**Developer:** Jules Vincent Oco (BSIT-3A) · **Users:** Nurse station, Admitting clerk  
 **Final pull request deadline:** Friday, December 4
 
 ---
@@ -23,7 +23,7 @@ To develop a live bed board that every ward updates as patients are admitted, tr
 - Key feature: a bed board per ward that refreshes every few seconds, plus vacant-bed counts per ward. A bed cannot be assigned while occupied or for cleaning
 - Search or filter on the main list, with pagination once records pass 20
 
-**Main CRUD resources (minimum):** Wards, Beds, Admissions
+**Main CRUD resources (minimum):** Wards, Beds, Admissions  
 **Key feature beyond CRUD:** A bed board per ward that refreshes every few seconds, plus vacant-bed counts per ward. A bed cannot be assigned while occupied or for cleaning
 
 ## Who can do what
