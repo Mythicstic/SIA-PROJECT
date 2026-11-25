@@ -1,0 +1,11 @@
+$kind: http-request
+name: http://localhost/it304-3a-oco-jules-vincent/api/beds.php
+description: ""
+url: http://localhost/it304-3a-oco-jules-vincent/api/beds.php?id=3
+method: PUT
+queryParams:
+  id: "3"
+body:
+  type: json
+  content: "{\r\n  \"status\": \"available\"\r\n}"
+order: 1000

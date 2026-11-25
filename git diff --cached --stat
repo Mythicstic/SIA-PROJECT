@@ -1,0 +1,11 @@
+ api/_auth.php           |  35 [32m++++++[m
+ api/{db.php => _db.php} |   0
+ api/_rules.php          |  41 [32m+++++++[m
+ api/admissions.php      | 279 [32m++++++++++++++++++++++++++++++++++++++++++++++++[m
+ api/beds.php            | 163 [32m++++++++++++++++++++++++++++[m
+ api/health.php          |   2 [32m+[m[31m-[m
+ api/login.php           |  45 [32m++++++++[m
+ api/notes.php           |   2 [32m+[m[31m-[m
+ api/wards.php           | 121 [32m+++++++++++++++++++++[m
+ database.sql            | 114 [32m++++++++++++++++++++[m
+ 10 files changed, 800 insertions(+), 2 deletions(-)
