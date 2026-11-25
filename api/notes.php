@@ -5,7 +5,7 @@
 //   PUT    ?id= {title} -> update
 //   DELETE ?id=      -> delete
 // Copy this file as a starting point for your own resources (e.g. requests.php, users.php).
-require __DIR__ . '/db.php';
+require __DIR__ . '/_db.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
 $id = isset($_GET['id']) ? (int)$_GET['id'] : null;
