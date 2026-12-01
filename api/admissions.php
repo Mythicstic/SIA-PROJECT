@@ -6,6 +6,9 @@ require_once __DIR__ . '/_rules.php';
 $method = $_SERVER['REQUEST_METHOD'];
 
 switch ($method) {
+    // ---------------------------------------------------------------
+    // READ: clerks see all admissions, nurses see only their own ward
+    // ---------------------------------------------------------------
     case 'GET':
         $user = require_role(['admitting_clerk', 'nurse_station']);
 
@@ -25,8 +28,11 @@ switch ($method) {
 
         json_out(db()->query($sql . ' ORDER BY a.id DESC')->fetchAll());
 
+    // ---------------------------------------------------------------
+    // CREATE: clerks admit a patient into a vacant bed
+    // ---------------------------------------------------------------
     case 'POST':
-        $user = require_role(['admitting_clerk']);
+        require_role(['admitting_clerk']);
         $data = json_in();
 
         $patient_name = trim((string)($data['patient_name'] ?? ''));
@@ -103,8 +109,14 @@ switch ($method) {
             throw $e;
         }
 
-        case 'PUT':
-        $user = require_role(['nurse_station']);
+    // ---------------------------------------------------------------
+    // UPDATE
+    //   edit      -> clerks correct patient details
+    //   discharge -> nurses, own ward only
+    //   transfer  -> nurses, own ward only
+    // ---------------------------------------------------------------
+    case 'PUT':
+        $user = require_role(['admitting_clerk', 'nurse_station']);
 
         $admission_id = (int)($_GET['id'] ?? 0);
         $data = json_in();
@@ -114,8 +126,52 @@ switch ($method) {
             json_out(['error' => 'Missing or invalid admission id'], 400);
         }
 
-        if (!in_array($action, ['discharge', 'transfer'], true)) {
-            json_out(['error' => 'Action must be discharge or transfer'], 422);
+        if (!in_array($action, ['edit', 'discharge', 'transfer'], true)) {
+            json_out(['error' => 'Action must be edit, discharge or transfer'], 422);
+        }
+
+        // ----- edit patient details (clerks only) -----
+        if ($action === 'edit') {
+            if (($user['role'] ?? '') !== 'admitting_clerk') {
+                json_out(['error' => 'Only admitting clerks can edit patient details'], 403);
+            }
+
+            $patient_name = trim((string)($data['patient_name'] ?? ''));
+            $patient_age = (int)($data['patient_age'] ?? -1);
+            $patient_gender = (string)($data['patient_gender'] ?? '');
+
+            if ($patient_name === '' || mb_strlen($patient_name) > 100) {
+                json_out(['error' => 'Patient name is required (max 100 characters)'], 422);
+            }
+
+            if ($patient_age < 0 || $patient_age > 120) {
+                json_out(['error' => 'Patient age must be between 0 and 120'], 422);
+            }
+
+            if (!in_array($patient_gender, ['male', 'female', 'other'], true)) {
+                json_out(['error' => 'Invalid patient gender'], 422);
+            }
+
+            $check = db()->prepare('SELECT id FROM admissions WHERE id = ?');
+            $check->execute([$admission_id]);
+
+            if (!$check->fetch()) {
+                json_out(['error' => 'Admission not found'], 404);
+            }
+
+            $stmt = db()->prepare(
+                'UPDATE admissions
+                 SET patient_name = ?, patient_age = ?, patient_gender = ?
+                 WHERE id = ?'
+            );
+            $stmt->execute([$patient_name, $patient_age, $patient_gender, $admission_id]);
+
+            json_out(['ok' => true, 'admission_id' => $admission_id]);
+        }
+
+        // ----- discharge / transfer (nurses only) -----
+        if (($user['role'] ?? '') !== 'nurse_station') {
+            json_out(['error' => 'Only nurse stations can discharge or transfer patients'], 403);
         }
 
         $pdo = db();
@@ -171,6 +227,7 @@ switch ($method) {
                 ]);
             }
 
+            // action === 'transfer'
             $new_bed_id = (int)($data['target_bed_id'] ?? 0);
 
             if ($new_bed_id <= 0 || $new_bed_id === $old_bed_id) {
@@ -238,8 +295,10 @@ switch ($method) {
             throw $e;
         }
 
-
-            case 'DELETE':
+    // ---------------------------------------------------------------
+    // DELETE: clerks delete discharged records only
+    // ---------------------------------------------------------------
+    case 'DELETE':
         require_role(['admitting_clerk']);
 
         $admission_id = (int)($_GET['id'] ?? 0);
@@ -272,8 +331,7 @@ switch ($method) {
             'admission_id' => $admission_id
         ]);
 
-
     default:
         header('Allow: GET, POST, PUT, DELETE');
         json_out(['error' => 'Method not allowed'], 405);
-}
+}   

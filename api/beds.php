@@ -37,8 +37,8 @@ switch ($method) {
         $bed_number = trim((string)($data['bed_number'] ?? ''));
         $status = trim((string)($data['status'] ?? 'available'));
 
-        if ($ward_id <= 0 || $bed_number === '') {
-            json_out(['error' => 'Ward id and bed number are required'], 400);
+        if ($ward_id <= 0) {
+            json_out(['error' => 'Ward is required'], 400);
         }
 
         $allowed_statuses = ['available', 'maintenance'];
@@ -46,11 +46,39 @@ switch ($method) {
             json_out(['error' => 'Invalid bed status'], 422);
         }
 
-        $ward = db()->prepare('SELECT id FROM wards WHERE id = ?');
+        $ward = db()->prepare('SELECT id, ward_name FROM wards WHERE id = ?');
         $ward->execute([$ward_id]);
+        $ward_row = $ward->fetch();
 
-        if (!$ward->fetch()) {
+        if (!$ward_row) {
             json_out(['error' => 'Ward not found'], 404);
+        }
+
+        // Auto-generate the next bed number when none is typed
+        if ($bed_number === '') {
+            $nums = db()->prepare('SELECT bed_number FROM beds WHERE ward_id = ?');
+            $nums->execute([$ward_id]);
+
+            $prefix = '';
+            $max = 0;
+            $width = 2;
+
+            foreach ($nums->fetchAll() as $row) {
+                if (preg_match('/^(.*?)(\d+)$/', (string)$row['bed_number'], $m)) {
+                    $n = (int)$m[2];
+                    if ($n >= $max) {
+                        $max = $n;
+                        $prefix = $m[1];
+                        $width = max(2, strlen($m[2]));
+                    }
+                }
+            }
+
+            if ($prefix === '' && $max === 0) {
+                $prefix = strtoupper(substr((string)$ward_row['ward_name'], 0, 1)) . '-';
+            }
+
+            $bed_number = $prefix . str_pad((string)($max + 1), $width, '0', STR_PAD_LEFT);
         }
 
         $existing = db()->prepare(
@@ -70,40 +98,87 @@ switch ($method) {
         json_out([
             'ok' => true,
             'bed_id' => (int)db()->lastInsertId(),
+            'bed_number' => $bed_number,
             'status' => $status
         ], 201);
 
 
     case 'PUT':
-        $user = require_role(['nurse_station']);
+        $user = require_role(['admitting_clerk', 'nurse_station']);
         $data = json_in();
 
         $bed_id = (int)($_GET['id'] ?? 0);
-        $status = trim((string)($data['status'] ?? ''));
 
         if ($bed_id <= 0) {
             json_out(['error' => 'Missing or invalid bed id'], 400);
         }
 
-        $allowed_statuses = ['available', 'occupied', 'cleaning', 'maintenance'];
-        if (!in_array($status, $allowed_statuses, true)) {
-            json_out(['error' => 'Invalid bed status'], 422);
-        }
-
-        if ($status === 'occupied') {
-            json_out([
-                'error' => 'Beds can only be marked occupied through an admission or transfer'
-            ], 409);
-        }
-
         $stmt = db()->prepare(
-            'SELECT id, ward_id, status FROM beds WHERE id = ?'
+            'SELECT id, ward_id, bed_number, status FROM beds WHERE id = ?'
         );
         $stmt->execute([$bed_id]);
         $bed = $stmt->fetch();
 
         if (!$bed) {
             json_out(['error' => 'Bed not found'], 404);
+        }
+
+        // Admitting clerk: edit bed number and/or ward.
+        if (($user['role'] ?? '') === 'admitting_clerk') {
+            $ward_id = (int)($data['ward_id'] ?? $bed['ward_id']);
+            $bed_number = trim((string)($data['bed_number'] ?? $bed['bed_number']));
+
+            if ($ward_id <= 0 || $bed_number === '') {
+                json_out(['error' => 'Ward and bed number are required'], 400);
+            }
+
+            // Do not move or rename beds that are occupied or being cleaned.
+            if (in_array($bed['status'], ['occupied', 'cleaning'], true)) {
+                json_out([
+                    'error' => 'Cannot edit an occupied or cleaning bed'
+                ], 409);
+            }
+
+            $ward = db()->prepare('SELECT id FROM wards WHERE id = ?');
+            $ward->execute([$ward_id]);
+
+            if (!$ward->fetch()) {
+                json_out(['error' => 'Ward not found'], 404);
+            }
+
+            $existing = db()->prepare(
+                'SELECT id FROM beds
+                 WHERE ward_id = ? AND bed_number = ? AND id != ?'
+            );
+            $existing->execute([$ward_id, $bed_number, $bed_id]);
+
+            if ($existing->fetch()) {
+                json_out([
+                    'error' => 'Bed number already exists in this ward'
+                ], 409);
+            }
+
+            $update = db()->prepare(
+                'UPDATE beds SET ward_id = ?, bed_number = ? WHERE id = ?'
+            );
+            $update->execute([$ward_id, $bed_number, $bed_id]);
+
+            json_out([
+                'ok' => true,
+                'bed_id' => $bed_id,
+                'ward_id' => $ward_id,
+                'bed_number' => $bed_number,
+                'status' => $bed['status']
+            ]);
+        }
+
+        // Nurse station: retain the existing bed-status workflow.
+        $status = trim((string)($data['status'] ?? ''));
+
+        if (!in_array($status, ['available', 'maintenance'], true)) {
+            json_out([
+                'error' => 'You can only mark a bed available or under maintenance'
+            ], 422);
         }
 
         require_ward_access($user, (int)$bed['ward_id']);
@@ -114,14 +189,30 @@ switch ($method) {
             ], 409);
         }
 
-        $stmt = db()->prepare('UPDATE beds SET status = ? WHERE id = ?');
-        $stmt->execute([$status, $bed_id]);
+        $current_status = $bed['status'];
+
+        $valid_transition =
+            ($current_status === 'cleaning' && $status === 'available') ||
+            ($current_status === 'available' && $status === 'maintenance') ||
+            ($current_status === 'maintenance' && $status === 'available');
+
+        if (!$valid_transition) {
+            json_out([
+                'error' => "Cannot change bed status from {$current_status} to {$status}"
+            ], 409);
+        }
+
+        $update = db()->prepare('UPDATE beds SET status = ? WHERE id = ?');
+        $update->execute([$status, $bed_id]);
 
         json_out([
             'ok' => true,
             'bed_id' => $bed_id,
             'status' => $status
         ]);
+
+
+
 
     case 'DELETE':
         require_role(['admitting_clerk']);
