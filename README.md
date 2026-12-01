@@ -1,7 +1,7 @@
 # KamaLumina: Hospital Bed Availability
 
 **Developer:** Jules Vincent Oco (BSIT-3A)
-**Live site:** <>
+**Live site:** <https://3a-oco-dev.aws-deployhost.online/>
 
 ## The problem in my own words
 
