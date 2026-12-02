@@ -10,18 +10,26 @@ require_once __DIR__ . '/_auth.php';
  */
 function require_available_bed(int $bed_id): array
 {
-    $stmt = db()->prepare('SELECT id, ward_id, bed_number, status FROM beds WHERE id = ?');
+    $stmt = db()->prepare(
+        'SELECT id, ward_id, bed_number, status FROM beds WHERE id = ?'
+    );
     $stmt->execute([$bed_id]);
     $bed = $stmt->fetch();
 
     if (!$bed) {
-        json_out(['error' => 'Bed not found'], 404);
+        json_out(['error' => 'Bed not found.'], 404);
     }
 
     if ($bed['status'] !== 'available') {
+        $messages = [
+            'occupied' => 'This bed is currently occupied.',
+            'cleaning' => 'This bed is still being cleaned.',
+            'maintenance' => 'This bed is under maintenance.',
+        ];
+
         json_out([
-            'error' => 'Bed is not available',
-            'current_status' => $bed['status']
+            'error' => $messages[$bed['status']] ?? 'This bed is not available.',
+            'current_status' => $bed['status'],
         ], 409);
     }
 
@@ -34,8 +42,12 @@ function require_available_bed(int $bed_id): array
  */
 function require_ward_access(array $user, int $ward_id): void
 {
-    if (($user['role'] ?? '') === 'nurse_station'
-        && (int)($user['ward_id'] ?? 0) !== $ward_id) {
-        json_out(['error' => 'You can only manage beds in your assigned ward'], 403);
+    if (
+        ($user['role'] ?? '') === 'nurse_station'
+        && (int)($user['ward_id'] ?? 0) !== $ward_id
+    ) {
+        json_out([
+            'error' => 'You can only manage beds in your assigned ward.',
+        ], 403);
     }
 }

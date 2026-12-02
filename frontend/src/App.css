@@ -1036,8 +1036,14 @@ input {
   border-color: #f1b8b3;
 }
 
-.bed-count-open { color: #137a4b; font-weight: 600; }
-.bed-count-full { color: #b42318; font-weight: 600; }
+.bed-count-open {
+  color: #137a4b;
+  font-weight: 600;
+}
+.bed-count-full {
+  color: #b42318;
+  font-weight: 600;
+}
 
 .management-row {
   display: flex;
@@ -1070,7 +1076,8 @@ input {
 }
 
 /* ---- Phone fixes ---- */
-html, body {
+html,
+body {
   overflow-x: hidden;
 }
 
@@ -1166,7 +1173,6 @@ html, body {
   color: #164e63;
   font-size: 12px;
 }
-
 
 .bed-item .bed-form {
   flex: 0 0 100%;
@@ -1362,4 +1368,163 @@ html, body {
     grid-template-columns: 1fr;
     gap: 20px;
   }
+}
+
+.confirm-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(5px);
+  animation: confirmFadeIn 0.18s ease-out;
+}
+
+.confirm-modal {
+  width: 100%;
+  max-width: 420px;
+  padding: 30px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 20px;
+  background: #fff;
+  color: #1e293b;
+  text-align: center;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.28);
+  animation: confirmSlideUp 0.22s ease-out;
+}
+
+.confirm-modal-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  margin: 0 auto 18px;
+  border-radius: 50%;
+  background: #fff1f0;
+  color: #dc2626;
+  font-size: 32px;
+  font-weight: 800;
+}
+
+.confirm-modal h2 {
+  margin: 0 0 12px;
+  font-size: 1.4rem;
+  color: #172033;
+}
+
+.confirm-modal p {
+  margin: 8px 0;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+.confirm-modal p strong {
+  color: #1e293b;
+}
+
+.confirm-modal .confirm-modal-warning {
+  font-size: 0.9rem;
+  color: rgb(220, 38, 38);
+}
+
+.confirm-modal-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 26px;
+}
+
+.confirm-modal-actions button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    background 0.15s ease;
+}
+
+.confirm-modal-actions button:hover {
+  transform: translateY(-1px);
+}
+
+.confirm-cancel-btn {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.confirm-cancel-btn:hover {
+  background: #e2e8f0;
+}
+
+.confirm-delete-btn {
+  background: #dc2626;
+  color: white;
+}
+
+.confirm-delete-btn:hover {
+  background: #b91c1c;
+}
+
+.confirm-delete-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+}
+
+@keyframes confirmFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes confirmSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 480px) {
+  .confirm-modal {
+    padding: 24px 20px;
+  }
+
+  .confirm-modal-actions {
+    flex-direction: column-reverse;
+  }
+
+  .confirm-modal-actions button {
+    width: 100%;
+  }
+}
+.confirm-modal-icon-success {
+  background: #e8f8ef;
+  color: #16a36a;
+}
+.dashboard-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.last-updated {
+  color: #64748b;
+  font-size: 0.9rem;
 }

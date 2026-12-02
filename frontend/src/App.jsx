@@ -188,9 +188,14 @@ export default function App() {
     }
   });
 
+  const [lastUpdated, setLastUpdated] = useState(null);
+  const [activityLogs, setActivityLogs] = useState([]);
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [activityError, setActivityError] = useState("");
   const [beds, setBeds] = useState([]);
   const [wards, setWards] = useState([]);
   const [selectedWard, setSelectedWard] = useState("all");
+  const [confirmAction, setConfirmAction] = useState(null);
 
   const [admissions, setAdmissions] = useState([]);
   const [currentPage, setCurrentPage] = useState("dashboard");
@@ -231,6 +236,7 @@ export default function App() {
   const [wardNotice, setWardNotice] = useState("");
 
   const [deletingBedId, setDeletingBedId] = useState(null);
+  const [deletingWardId, setDeletingWardId] = useState(null);
   const [bedNotice, setBedNotice] = useState("");
 
   const [editingAdmission, setEditingAdmission] = useState(null);
@@ -285,11 +291,26 @@ export default function App() {
 
       setBeds(bedData);
       setWards(wardData);
+      setLastUpdated(new Date());
       setError("");
     } catch (e) {
       setError(e.message);
     } finally {
       setRefreshing(false);
+    }
+  }
+
+  async function loadActivityLogs() {
+    setActivityLoading(true);
+    setActivityError("");
+
+    try {
+      const data = await api.get("activity_logs.php");
+      setActivityLogs(data.activity_logs || []);
+    } catch (e) {
+      setActivityError(e.message);
+    } finally {
+      setActivityLoading(false);
     }
   }
 
@@ -375,29 +396,28 @@ export default function App() {
     }
   }
 
-  async function handleBedStatusChange(bed, newStatus) {
-    const actionLabel =
-      newStatus === "available"
-        ? bed.status === "cleaning"
-          ? "mark this bed as clean"
-          : "return this bed to available"
-        : "mark this bed for maintenance";
-
-    if (!window.confirm(`Are you sure you want to ${actionLabel}?`)) {
-      return;
-    }
-
-    setError("");
-    setUpdatingBedId(bed.id);
-
-    try {
-      await api.put(`beds.php?id=${bed.id}`, { status: newStatus });
-      await loadDashboard();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setUpdatingBedId(null);
-    }
+  function handleBedStatusChange(bed, newStatus) {
+    openConfirmAction({
+      type: "bed-status",
+      bed,
+      newStatus,
+      title:
+        newStatus === "maintenance"
+          ? "Mark this bed for maintenance?"
+          : "Return this bed to available?",
+      message:
+        newStatus === "maintenance"
+          ? `Are you sure you want to mark bed ${bed.bed_number} for maintenance?`
+          : `Are you sure you want to return bed ${bed.bed_number} to available?`,
+      warning:
+        newStatus === "available"
+          ? "Make sure this bed is ready for use."
+          : "This bed will no longer be available for admission.",
+      confirmLabel:
+        newStatus === "maintenance"
+          ? "Yes, mark for maintenance"
+          : "Yes, set available",
+    });
   }
 
   function previewNextBed(wardId) {
@@ -543,46 +563,138 @@ export default function App() {
       return;
     }
 
-    if (!window.confirm(`Delete ${ward.ward_name}? This cannot be undone.`)) {
-      return;
-    }
-
-    setError("");
-    setWardNotice("");
-
-    try {
-      await api.del(`wards.php?id=${ward.id}`);
-      setWardNotice(`Ward "${ward.ward_name}" deleted successfully.`);
-      await loadDashboard();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
+    openConfirmAction({
+      type: "delete-ward",
+      ward,
+      title: "Delete this ward?",
+      message: `Are you sure you want to delete ${ward.ward_name}?`,
+      warning: "This action cannot be undone.",
+      confirmLabel: "Yes, delete ward",
+    });
   }
 
-  async function handleDeleteBed(bed) {
+  function openConfirmAction(action) {
+    setConfirmAction(action);
+  }
+
+  function closeConfirmAction() {
     if (
-      !window.confirm(`Delete bed ${bed.bed_number}? This cannot be undone.`)
+      updatingBedId !== null ||
+      deletingBedId !== null ||
+      deletingWardId !== null ||
+      deletingAdmissionId !== null
     ) {
       return;
     }
+    setConfirmAction(null);
+  }
 
-    setError("");
-    setBedNotice("");
-    setDeletingBedId(bed.id);
+  async function handleConfirmAction() {
+    if (!confirmAction) return;
 
-    try {
-      await api.del(`beds.php?id=${bed.id}`);
-      setBedNotice(`Bed ${bed.bed_number} deleted successfully.`);
-      await loadDashboard();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setDeletingBedId(null);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+    const action = confirmAction;
+
+    if (action.type === "delete-bed") {
+      const bed = action.bed;
+
+      setError("");
+      setBedNotice("");
+      setDeletingBedId(bed.id);
+
+      try {
+        await api.del(`beds.php?id=${bed.id}`);
+        setBedNotice(`Bed ${bed.bed_number} deleted successfully.`);
+        setConfirmAction(null);
+        await loadDashboard();
+      } catch (e) {
+        setError(e.message);
+        setConfirmAction(null);
+      } finally {
+        setDeletingBedId(null);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+
+      return;
+    }
+
+    if (action.type === "delete-ward") {
+      const ward = action.ward;
+
+      setError("");
+      setWardNotice("");
+      setDeletingWardId(ward.id);
+
+      try {
+        await api.del(`wards.php?id=${ward.id}`);
+        setWardNotice(`Ward "${ward.ward_name}" deleted successfully.`);
+        setConfirmAction(null);
+        await loadDashboard();
+      } catch (e) {
+        setError(e.message);
+        setConfirmAction(null);
+      } finally {
+        setDeletingWardId(null);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+
+      return;
+    }
+
+    if (action.type === "delete-admission") {
+      const admission = action.admission;
+
+      setAdmissionError("");
+      setAdmissionNotice("");
+      setDeletingAdmissionId(admission.id);
+
+      try {
+        await api.del(`admissions.php?id=${admission.id}`);
+        setAdmissionNotice(
+          `Record of ${admission.patient_name} deleted successfully.`,
+        );
+        setConfirmAction(null);
+        await loadAdmissions();
+      } catch (e) {
+        setAdmissionError(e.message);
+        setConfirmAction(null);
+      } finally {
+        setDeletingAdmissionId(null);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+
+      return;
+    }
+
+    if (action.type === "bed-status") {
+      const { bed, newStatus } = action;
+
+      setError("");
+      setUpdatingBedId(bed.id);
+
+      try {
+        await api.put(`beds.php?id=${bed.id}`, { status: newStatus });
+        setConfirmAction(null);
+        await loadDashboard();
+      } catch (e) {
+        setError(e.message);
+        setConfirmAction(null);
+      } finally {
+        setUpdatingBedId(null);
+      }
     }
   }
+
+  function handleDeleteBed(bed) {
+    openConfirmAction({
+      type: "delete-bed",
+      bed,
+      title: "Delete this bed?",
+      message: `Are you sure you want to delete bed ${bed.bed_number}?`,
+      warning: "This action cannot be undone.",
+      confirmLabel: "Yes, delete bed",
+    });
+  }
+
 
   function startEditAdmission(admission) {
     setEditingAdmission(admission);
@@ -629,30 +741,14 @@ export default function App() {
   }
 
   async function handleDeleteAdmission(admission) {
-    if (
-      !window.confirm(
-        `Delete the record of ${admission.patient_name}? This cannot be undone.`,
-      )
-    ) {
-      return;
-    }
-
-    setAdmissionError("");
-    setAdmissionNotice("");
-    setDeletingAdmissionId(admission.id);
-
-    try {
-      await api.del(`admissions.php?id=${admission.id}`);
-      setAdmissionNotice(
-        `Record of ${admission.patient_name} deleted successfully.`,
-      );
-      await loadAdmissions();
-    } catch (e) {
-      setAdmissionError(e.message);
-    } finally {
-      setDeletingAdmissionId(null);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
+    openConfirmAction({
+      type: "delete-admission",
+      admission,
+      title: "Delete this admission record?",
+      message: `Are you sure you want to delete the record of ${admission.patient_name}?`,
+      warning: "This action cannot be undone.",
+      confirmLabel: "Yes, delete record",
+    });
   }
 
   function startTransfer(admission) {
@@ -947,6 +1043,16 @@ export default function App() {
           }}
         >
           Patient Admissions
+        </button>
+
+        <button
+          className={`nav-button ${currentPage === "activity" ? "active" : ""}`}
+          onClick={() => {
+            setCurrentPage("activity");
+            loadActivityLogs();
+          }}
+        >
+          Activity Logs
         </button>
       </div>
 
@@ -1487,7 +1593,17 @@ export default function App() {
           </section>
 
           <footer className="dashboard-footer">
-            Bed data refreshes automatically every 10 seconds.
+            <span>Bed data refreshes automatically every 10 seconds.</span>
+            <span className="last-updated">
+              Last updated:{" "}
+              {lastUpdated
+                ? lastUpdated.toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    second: "2-digit",
+                  })
+                : "Waiting for first refresh..."}
+            </span>
           </footer>
         </>
       )}
@@ -1921,7 +2037,7 @@ export default function App() {
                   type="button"
                   className="bed-action-btn"
                   onClick={() => setAdmissionPage(currentAdmissionPage + 1)}
-                  disabled={currentAdmissionPage === totalAdemissionPages}
+                  disabled={currentAdmissionPage === totalAdmissionPages}
                 >
                   Next →
                 </button>
@@ -1929,6 +2045,147 @@ export default function App() {
             )}
           </div>
         </section>
+      )}
+
+      {currentPage === "activity" && (
+        <section className="admissions-page">
+          <section className="dashboard-heading">
+            <div>
+              <p className="eyebrow">STA. LUMINA DISTRICT HOSPITAL</p>
+              <h2>Activity Logs</h2>
+              <p>Review recent bed and patient activity.</p>
+            </div>
+
+            <button
+              className="refresh-button"
+              onClick={loadActivityLogs}
+              disabled={activityLoading}
+            >
+              {activityLoading ? "Loading..." : "↻ Refresh"}
+            </button>
+          </section>
+
+          {activityError && <p className="error-message">{activityError}</p>}
+
+          {activityLoading ? (
+            <p className="empty-state">Loading activity logs...</p>
+          ) : (
+            <div className="admissions-table-wrap">
+              <table className="admissions-table">
+                <thead>
+                  <tr>
+                    <th>Date / Time</th>
+                    <th>User</th>
+                    <th>Activity</th>
+                    <th>Ward</th>
+                    <th>Bed</th>
+                    <th>Details</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {activityLogs.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="empty-state">
+                        No activity logs found.
+                      </td>
+                    </tr>
+                  ) : (
+                    activityLogs.map((log) => (
+                      <tr key={log.id}>
+                        <td>{log.created_at || "—"}</td>
+                        <td>{log.username || "Unknown user"}</td>
+                        <td>
+                          {String(log.action || "Activity").replaceAll(
+                            "_",
+                            " ",
+                          )}
+                        </td>
+                        <td>{log.ward_name || "—"}</td>
+                        <td>{log.bed_number || "—"}</td>
+                        <td>
+                          {log.details ||
+                            [log.previous_status, log.new_status]
+                              .filter(Boolean)
+                              .join(" → ") ||
+                            "—"}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+      {confirmAction && (
+        <div className="confirm-modal-backdrop" onClick={closeConfirmAction}>
+          <section
+            className="confirm-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-action-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              className={`confirm-modal-icon ${
+                confirmAction.type === "bed-status" &&
+                confirmAction.newStatus === "available"
+                  ? "confirm-modal-icon-success"
+                  : ""
+              }`}
+            >
+              {confirmAction.type === "bed-status" &&
+              confirmAction.newStatus === "available"
+                ? "✓"
+                : "!"}
+            </div>
+
+            <h2 id="confirm-action-title">{confirmAction.title}</h2>
+
+            <p>{confirmAction.message}</p>
+
+            {confirmAction.warning && (
+              <p className="confirm-modal-warning">{confirmAction.warning}</p>
+            )}
+
+            <div className="confirm-modal-actions">
+              <button
+                type="button"
+                className="confirm-cancel-btn"
+                onClick={closeConfirmAction}
+                disabled={
+                  updatingBedId !== null ||
+                  deletingBedId !== null ||
+                  deletingWardId !== null ||
+                  deletingAdmissionId !== null
+                }
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                className="confirm-delete-btn"
+                onClick={handleConfirmAction}
+                disabled={
+                  updatingBedId !== null ||
+                  deletingBedId !== null ||
+                  deletingWardId !== null ||
+                  deletingAdmissionId !== null
+                }
+              >
+                {updatingBedId !== null ||
+                deletingBedId !== null ||
+                deletingWardId !== null ||
+                deletingAdmissionId !== null
+                  ? "Please wait..."
+                  : confirmAction.confirmLabel}
+              </button>
+            </div>
+          </section>
+        </div>
       )}
     </main>
   );
