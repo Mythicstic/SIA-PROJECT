@@ -1,6 +1,9 @@
 -- KamaLumina: Hospital Bed Availability
 -- Developer: Jules Vincent Oco (BSIT-3A)
 -- Sample data only. Safe to import more than once.
+-- Drop order matters: tables that point to others (foreign keys) go first.
+DROP TABLE IF EXISTS bed_activity_logs;
+
 DROP TABLE IF EXISTS admissions;
 
 DROP TABLE IF EXISTS beds;
@@ -59,12 +62,45 @@ CREATE TABLE
     FOREIGN KEY (ward_id) REFERENCES wards (id)
   ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
-INSERT INTO users (username, password_hash, full_name, role, ward_id) VALUES
-('clerk1', '$2y$10$ZnlZna4K8UHSICzB67aNN.M971gSoP41lDL8ZQSnCTWcdGtFmzjmS', 'Admitting Clerk', 'admitting_clerk', NULL),
-('nurse1', '$2y$10$ZnlZna4K8UHSICzB67aNN.M971gSoP41lDL8ZQSnCTWcdGtFmzjmS', 'Medical Ward Nurse', 'nurse_station', 1),
-('nurse2', '$2y$10$ZnlZna4K8UHSICzB67aNN.M971gSoP41lDL8ZQSnCTWcdGtFmzjmS', 'Surgical Ward Nurse', 'nurse_station', 2),
-('nurse3', '$2y$10$ZnlZna4K8UHSICzB67aNN.M971gSoP41lDL8ZQSnCTWcdGtFmzjmS', 'Maternity Ward Nurse', 'nurse_station', 4),
-('nurse4', '$2y$10$ZnlZna4K8UHSICzB67aNN.M971gSoP41lDL8ZQSnCTWcdGtFmzjmS', 'Pediatric Ward Nurse', 'nurse_station', 3);
+INSERT INTO
+  users (username, password_hash, full_name, role, ward_id)
+VALUES
+  (
+    'clerk1',
+    '$2y$10$ZnlZna4K8UHSICzB67aNN.M971gSoP41lDL8ZQSnCTWcdGtFmzjmS',
+    'Admitting Clerk',
+    'admitting_clerk',
+    NULL
+  ),
+  (
+    'nurse1',
+    '$2y$10$ZnlZna4K8UHSICzB67aNN.M971gSoP41lDL8ZQSnCTWcdGtFmzjmS',
+    'Medical Ward Nurse',
+    'nurse_station',
+    1
+  ),
+  (
+    'nurse2',
+    '$2y$10$ZnlZna4K8UHSICzB67aNN.M971gSoP41lDL8ZQSnCTWcdGtFmzjmS',
+    'Surgical Ward Nurse',
+    'nurse_station',
+    2
+  ),
+  (
+    'nurse3',
+    '$2y$10$ZnlZna4K8UHSICzB67aNN.M971gSoP41lDL8ZQSnCTWcdGtFmzjmS',
+    'Maternity Ward Nurse',
+    'nurse_station',
+    4
+  ),
+  (
+    'nurse4',
+    '$2y$10$ZnlZna4K8UHSICzB67aNN.M971gSoP41lDL8ZQSnCTWcdGtFmzjmS',
+    'Pediatric Ward Nurse',
+    'nurse_station',
+    3
+  );
+
 -- 3. BEDS
 CREATE TABLE
   beds (
@@ -97,7 +133,29 @@ VALUES
   (4, 'MT-01', 'available'),
   (4, 'MT-02', 'available');
 
--- 4. ADMISSIONS (beds 2 and 7 are the occupied ones above)
+-- 4. BED ACTIVITY LOGS (history of bed changes and patient transfers)
+CREATE TABLE
+  bed_activity_logs (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    bed_id INT NULL,
+    ward_id INT NULL,
+    user_id INT NULL,
+    bed_number VARCHAR(20) NOT NULL,
+    ward_name VARCHAR(100) NOT NULL,
+    action VARCHAR(50) NOT NULL,
+    previous_status VARCHAR(20) NULL,
+    new_status VARCHAR(20) NULL,
+    details TEXT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_bed_activity_bed (bed_id),
+    INDEX idx_bed_activity_ward (ward_id),
+    INDEX idx_bed_activity_created (created_at),
+    FOREIGN KEY (bed_id) REFERENCES beds (id) ON DELETE SET NULL,
+    FOREIGN KEY (ward_id) REFERENCES wards (id) ON DELETE SET NULL,
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
+  ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
+-- 5. ADMISSIONS (beds 2 and 7 are the occupied ones above)
 CREATE TABLE
   admissions (
     id INT AUTO_INCREMENT PRIMARY KEY,
